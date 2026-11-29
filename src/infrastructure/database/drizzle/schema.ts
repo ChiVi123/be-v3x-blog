@@ -77,6 +77,7 @@ export const posts = pgTable(
     slug: varchar('slug', { length: 255 }).notNull().unique(),
     content: text('content').notNull(),
     readingTime: integer('reading_time').notNull(),
+    searchText: text('search_text').notNull().default(''),
     status: postStatusEnum('status').default(PostStatus.PUBLISHED).notNull(),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     categoryId: uuid('category_id')

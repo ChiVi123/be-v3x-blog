@@ -295,4 +295,71 @@ describe('PostRepository Integration Tests', () => {
       await expect(postRepository.update(other.id, { slug: 'taken-slug-post' })).rejects.toThrow(ConflictException);
     });
   });
+
+  describe('search (query)', () => {
+    beforeAll(async () => {
+      await createPost('Hà Nội mùa thu', authorA, categoryX, `Đường phố cổ ${wordsOf(30)}`);
+      await createPost('Cuốn sách cũ', authorB, categoryY);
+    });
+
+    const search = (query: string, extra: { author?: UserId } = {}) =>
+      postRepository.findAll({ page: 1, limit: 50, query, ...extra });
+
+    it('finds a post by an unaccented keyword', async () => {
+      expect(titlesOf(await search('ha noi'))).toEqual(['Hà Nội mùa thu']);
+    });
+
+    it('finds the same post with accents and uppercase', async () => {
+      expect(titlesOf(await search('HÀ NỘI'))).toEqual(['Hà Nội mùa thu']);
+    });
+
+    it('also searches the content, with đ matching d', async () => {
+      expect(titlesOf(await search('duong pho'))).toEqual(['Hà Nội mùa thu']);
+    });
+
+    it('combines the keyword with the author filter using AND', async () => {
+      expect(titlesOf(await search('sach'))).toEqual(['Cuốn sách cũ']);
+      expect(await search('sach', { author: authorA })).toHaveLength(0);
+    });
+
+    it('treats % in the keyword literally instead of as a wildcard', async () => {
+      expect(await search('%')).toHaveLength(0);
+    });
+
+    it('ignores a blank keyword', async () => {
+      const all = await postRepository.count({ page: 1, limit: 100 });
+
+      expect(await search('   ')).toHaveLength(all);
+    });
+
+    it('count uses the same keyword filter as findAll', async () => {
+      expect(await postRepository.count({ page: 1, limit: 10, query: 'ha noi' })).toBe(1);
+    });
+
+    it('refreshes the search text when the title or content changes', async () => {
+      const post = await createPost('Bài cũ', authorA, categoryX);
+
+      await postRepository.update(post.id, { title: 'Bài mới' });
+      expect(titlesOf(await search('bai moi'))).toEqual(['Bài mới']);
+      expect(await search('bai cu')).toHaveLength(0);
+
+      await postRepository.update(post.id, { content: 'Nội dung khác biệt' });
+      expect(titlesOf(await search('bai moi'))).toEqual(['Bài mới']);
+      expect(titlesOf(await search('noi dung khac biet'))).toEqual(['Bài mới']);
+    });
+
+    it('never returns searchText from any read or write method', async () => {
+      const post = await createPost('No leak post', authorA, categoryX);
+
+      expect(post).not.toHaveProperty('searchText');
+      expect(await postRepository.findById(post.id)).not.toHaveProperty('searchText');
+      expect(await postRepository.findDetailById(post.id)).not.toHaveProperty('searchText');
+      expect(await postRepository.findBy('slug', post.slug)).not.toHaveProperty('searchText');
+      for (const row of await postRepository.findAll({ page: 1, limit: 50 })) {
+        expect(row).not.toHaveProperty('searchText');
+      }
+      const updated = await postRepository.updateStatus(post.id, { status: PostStatus.DRAFT, publishedAt: null });
+      expect(updated).not.toHaveProperty('searchText');
+    });
+  });
 });

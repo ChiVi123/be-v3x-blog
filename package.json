@@ -22,7 +22,9 @@
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:prod": "node dist/src/migrate.js",
     "db:studio": "drizzle-kit studio",
-    "db:seed": "bun seed"
+    "db:seed": "bun seed",
+    "db:backfill-search": "bun src/backfill-search-text.ts",
+    "db:backfill-search:prod": "node dist/src/backfill-search-text.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

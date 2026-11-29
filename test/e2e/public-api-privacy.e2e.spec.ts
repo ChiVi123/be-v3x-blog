@@ -50,6 +50,8 @@ describe('Public API privacy (e2e)', () => {
     expect(text).not.toContain('"role"');
     expect(text).not.toContain('remoteKey');
     expect(text).not.toContain('tap-blog/privacy-test');
+    expect(text).not.toContain('searchText');
+    expect(text).not.toContain('search_text');
   }
 
   beforeAll(async () => {
@@ -179,6 +181,23 @@ describe('Public API privacy (e2e)', () => {
       const text = await response.text();
       expectNoSecrets(text);
       expectPublicAuthor(JSON.parse(text).data[0].author);
+    });
+
+    it('GET /posts/:id does not expose internal columns', async () => {
+      const detail = JSON.parse(await (await get(`/posts/detail/${postSlug}`)).text());
+      const response = await get(`/posts/${detail.id}`);
+
+      expect(response.status).toBe(200);
+      expectNoSecrets(await response.text());
+    });
+
+    it('GET /posts/all?query= finds the post regardless of case', async () => {
+      const response = await get('/posts/all?page=1&limit=10&query=PRIVACY%20TEST');
+
+      expect(response.status).toBe(200);
+      const body = JSON.parse(await response.text());
+      expect(body.total).toBe(1);
+      expect(body.data[0].slug).toBe(postSlug);
     });
   });
 });
