@@ -31,18 +31,20 @@ export type PostUpdateInput = Partial<
   Omit<PostEntity, 'id' | 'createdAt' | 'updatedAt' | 'authorId' | 'status' | 'publishedAt'>
 >;
 export type PostStatusInput = Pick<PostEntity, 'status' | 'publishedAt'>;
+// Chỉ các trường ảnh an toàn để công khai (không có remoteKey).
+export type PublicImage = Pick<ImageEntity, 'id' | 'url' | 'alt' | 'metadata'>;
 export type PostRow = Omit<PostEntity, 'authorId' | 'thumbnailId' | 'categoryId' | 'content'> & {
   author: PublicAuthor | null;
   category: CategoryEntity | null;
-  thumbnail: ImageEntity | null;
+  thumbnail: PublicImage | null;
 };
 export type PostDetail = Omit<PostEntity, 'authorId' | 'thumbnailId' | 'categoryId'> & {
   author: PublicAuthor | null;
   category: CategoryEntity | null;
-  thumbnail: ImageEntity | null;
+  thumbnail: PublicImage | null;
 };
 
 export type PostManaged = PostEntity & {
   author: PublicAuthor | null;
-  thumbnail: ImageEntity | null;
+  thumbnail: PublicImage | null;
 };

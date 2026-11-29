@@ -25,7 +25,7 @@ const QUERY_WITH = {
     columns: { id: true, username: true, bio: true, avatarId: true, createdAt: true },
   },
   category: true,
-  thumbnail: true,
+  thumbnail: { columns: { id: true, url: true, alt: true, metadata: true } },
 } as const;
 
 function calcReadingTime(content: string): number {
@@ -120,7 +120,7 @@ export class DrizzlePostRepository implements PostRepository {
   async findDetailById(id: PostId): Promise<PostManaged | null> {
     const post = await this.db.query.posts.findFirst({
       where: { id: { eq: id } },
-      with: { author: QUERY_WITH.author, thumbnail: true },
+      with: { author: QUERY_WITH.author, thumbnail: QUERY_WITH.thumbnail },
     });
     return post ?? null;
   }

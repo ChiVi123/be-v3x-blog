@@ -23,6 +23,7 @@ import { DB_CLEANUP_TOKEN, TestDatabaseModule } from '../utils/test-database.mod
 
 const AUTHOR_EMAIL = 'privacy_author@example.com';
 const PUBLIC_AUTHOR_KEYS = ['avatarId', 'bio', 'createdAt', 'id', 'username'];
+const PUBLIC_THUMBNAIL_KEYS = ['alt', 'id', 'metadata', 'url'];
 const UNKNOWN_ID = '123e4567-e89b-42d3-a456-426614174000';
 
 describe('Public API privacy (e2e)', () => {
@@ -47,6 +48,8 @@ describe('Public API privacy (e2e)', () => {
     expect(text).not.toContain('"password"');
     expect(text).not.toContain('"email"');
     expect(text).not.toContain('"role"');
+    expect(text).not.toContain('remoteKey');
+    expect(text).not.toContain('tap-blog/privacy-test');
   }
 
   beforeAll(async () => {
@@ -155,6 +158,7 @@ describe('Public API privacy (e2e)', () => {
       const text = await response.text();
       expectNoSecrets(text);
       expectPublicAuthor(JSON.parse(text).author);
+      expect(Object.keys(JSON.parse(text).thumbnail).sort()).toEqual(PUBLIC_THUMBNAIL_KEYS);
     });
 
     it('GET /posts/all embeds only the public author fields', async () => {
