@@ -73,6 +73,11 @@ export class DrizzleUserRepository implements UserRepository {
     return user ?? null;
   }
 
+  async isExistByUsername(username: string): Promise<boolean> {
+    const [result] = await this.db.select({ count: count() }).from(users).where(eq(users.username, username));
+    return result?.count > 0;
+  }
+
   async search(query: UserQuery): Promise<UserOutput[]> {
     const { page = 1, limit = 10, sortBy = 'createdAt', sortOrder = 'desc' } = query;
     const offset = Math.max(0, (page - 1) * limit);

@@ -13,6 +13,7 @@ export interface UserRepository {
   count(query: UserQuery): Promise<number>;
   isExist(id: UserId): Promise<boolean>;
   isExistByEmail(email: string): Promise<boolean>;
+  isExistByUsername(username: string): Promise<boolean>;
   searchAdmin(query: AdminUserQuery): Promise<AdminUserRow[]>;
   countAdmin(query: AdminUserQuery): Promise<number>;
   countActiveAdmins(): Promise<number>;

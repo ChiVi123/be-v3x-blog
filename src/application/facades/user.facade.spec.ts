@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import type { ImageRepository } from '~application/repositories/image.repository';
 import type { UserOutput, UserRepository } from '~application/repositories/user.repository';
 import { Role, UserStatus } from '~domain/entities/user.entity';
-import { EntityNotFoundException } from '~domain/exceptions';
-import type { UserId } from '~domain/types/branded';
+import {
+  ConflictException,
+  EntityNotFoundException,
+  ForbiddenException,
+  UnauthorizedException,
+} from '~domain/exceptions';
+import type { ImageId, UserId } from '~domain/types/branded';
 import { UserFacade } from './user.facade';
 
 describe('UserFacade', () => {
@@ -11,9 +17,13 @@ describe('UserFacade', () => {
     findById: ReturnType<typeof mock>;
     search: ReturnType<typeof mock>;
     count: ReturnType<typeof mock>;
+    update: ReturnType<typeof mock>;
+    isExistByUsername: ReturnType<typeof mock>;
   };
+  let mockImageRepository: { findById: ReturnType<typeof mock> };
 
   const userId = 'user-1' as UserId;
+  const imageId = 'image-1' as ImageId;
   const createdAt = new Date('2026-01-01T00:00:00Z');
   const user: UserOutput = {
     id: userId,
@@ -33,9 +43,15 @@ describe('UserFacade', () => {
       findById: mock(async () => user),
       search: mock(async () => [user]),
       count: mock(async () => 1),
+      update: mock(async () => undefined),
+      isExistByUsername: mock(async () => false),
     };
+    mockImageRepository = { findById: mock(async () => ({ id: imageId })) };
 
-    facade = new UserFacade(mockUserRepository as unknown as UserRepository);
+    facade = new UserFacade(
+      mockUserRepository as unknown as UserRepository,
+      mockImageRepository as unknown as ImageRepository,
+    );
   });
 
   describe('getAuthor', () => {
@@ -71,6 +87,83 @@ describe('UserFacade', () => {
       expect(mockUserRepository.search).toHaveBeenCalledWith({ page: 1, limit: 10 });
       expect(mockUserRepository.count).toHaveBeenCalledWith({ page: 1, limit: 10 });
       expect(result).toEqual({ data: [publicAuthor], total: 1 });
+    });
+  });
+
+  describe('updateProfile', () => {
+    it('updates the username and bio, then returns only the public fields', async () => {
+      const result = await facade.updateProfile({ id: userId, username: 'new_name', bio: 'New bio' });
+
+      expect(mockUserRepository.isExistByUsername).toHaveBeenCalledWith('new_name');
+      expect(mockUserRepository.update).toHaveBeenCalledWith(userId, { username: 'new_name', bio: 'New bio' });
+      expect(Object.keys(result).sort()).toEqual(['avatarId', 'bio', 'createdAt', 'id', 'username']);
+    });
+
+    it('can clear the bio with null', async () => {
+      await facade.updateProfile({ id: userId, bio: null });
+
+      expect(mockUserRepository.update).toHaveBeenCalledWith(userId, { bio: null });
+    });
+
+    it('does not check uniqueness or write when nothing changes', async () => {
+      const result = await facade.updateProfile({ id: userId, username: 'john_doe', bio: 'Writer' });
+
+      expect(mockUserRepository.isExistByUsername).not.toHaveBeenCalled();
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+      expect(result).toEqual(publicAuthor);
+    });
+
+    it('throws ConflictException when the username is already taken', async () => {
+      mockUserRepository.isExistByUsername = mock(async () => true);
+
+      await expect(facade.updateProfile({ id: userId, username: 'taken' })).rejects.toThrow(ConflictException);
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('throws UnauthorizedException when the user no longer exists', async () => {
+      mockUserRepository.findById = mock(async () => null);
+
+      await expect(facade.updateProfile({ id: userId, bio: 'x' })).rejects.toThrow(UnauthorizedException);
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('throws ForbiddenException when the account is banned', async () => {
+      mockUserRepository.findById = mock(async () => ({ ...user, status: UserStatus.BANNED }));
+
+      await expect(facade.updateProfile({ id: userId, bio: 'x' })).rejects.toThrow(ForbiddenException);
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('sets the avatar after checking that the image exists', async () => {
+      await facade.updateProfile({ id: userId, avatarId: imageId });
+
+      expect(mockImageRepository.findById).toHaveBeenCalledWith(imageId);
+      expect(mockUserRepository.update).toHaveBeenCalledWith(userId, { avatarId: imageId });
+    });
+
+    it('throws EntityNotFoundException when the avatar image does not exist', async () => {
+      mockImageRepository.findById = mock(async () => null);
+
+      await expect(facade.updateProfile({ id: userId, avatarId: imageId })).rejects.toThrow(EntityNotFoundException);
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('removes the avatar with null without looking up an image', async () => {
+      mockUserRepository.findById = mock(async () => ({ ...user, avatarId: imageId }));
+
+      await facade.updateProfile({ id: userId, avatarId: null });
+
+      expect(mockImageRepository.findById).not.toHaveBeenCalled();
+      expect(mockUserRepository.update).toHaveBeenCalledWith(userId, { avatarId: null });
+    });
+
+    it('does nothing when the avatar is already the requested one', async () => {
+      mockUserRepository.findById = mock(async () => ({ ...user, avatarId: imageId }));
+
+      await facade.updateProfile({ id: userId, avatarId: imageId });
+
+      expect(mockImageRepository.findById).not.toHaveBeenCalled();
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
     });
   });
 });
