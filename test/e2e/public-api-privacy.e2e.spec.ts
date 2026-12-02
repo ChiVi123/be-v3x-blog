@@ -22,7 +22,7 @@ import { configureApplication } from '../../src/app.setup';
 import { DB_CLEANUP_TOKEN, TestDatabaseModule } from '../utils/test-database.module';
 
 const AUTHOR_EMAIL = 'privacy_author@example.com';
-const PUBLIC_AUTHOR_KEYS = ['avatarId', 'bio', 'createdAt', 'id', 'username'];
+const PUBLIC_AUTHOR_KEYS = ['avatar', 'avatarId', 'bio', 'createdAt', 'id', 'username'];
 const PUBLIC_THUMBNAIL_KEYS = ['alt', 'id', 'metadata', 'url'];
 const UNKNOWN_ID = '123e4567-e89b-42d3-a456-426614174000';
 

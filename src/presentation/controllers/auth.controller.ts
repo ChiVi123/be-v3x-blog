@@ -1,4 +1,17 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Inject, Logger, Post, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Logger,
+  Patch,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
 // biome-ignore lint/style/useImportType: Facade class is required for NestJS DI reflection
@@ -9,6 +22,8 @@ import { UnauthorizedException } from '~domain/exceptions';
 import type { UserId } from '~domain/types/branded';
 import { AppConfigService } from '~infrastructure/config/env';
 import { ClientInfo, CurrentUser } from '~presentation/decorators';
+// biome-ignore lint/style/useImportType: DTO class is required for NestJS ValidationPipe metadata reflection
+import { ChangePasswordRequest } from '~presentation/dtos/auth/change-password.dto';
 // biome-ignore lint/style/useImportType: DTO class is required for NestJS ValidationPipe metadata reflection
 import { PublicRegisterRequest } from '~presentation/dtos/auth/register.dto';
 // biome-ignore lint/style/useImportType: DTO class is required for NestJS ValidationPipe metadata reflection
@@ -95,6 +110,25 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   async me(@CurrentUser('id') userId: UserId) {
     return this.authFacade.getMe(userId);
+  }
+
+  @Patch('password')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: ONE_MINUTE_MS } })
+  async changePassword(
+    @Body() body: ChangePasswordRequest,
+    @CurrentUser('id') userId: UserId,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.authFacade.changePassword({
+      userId,
+      currentPassword: body.currentPassword,
+      newPassword: body.newPassword,
+    });
+
+    // Mọi session đã bị xóa nên cookie refresh cũ không còn dùng được.
+    this.clearRefreshTokenCookie(res);
   }
 
   @Post('logout')

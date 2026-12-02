@@ -287,7 +287,7 @@ describe('Post status (e2e)', () => {
       expect(body.thumbnailId).toBe(imageId);
       expect(body.thumbnail.url).toBe('https://res.cloudinary.com/demo/image/upload/status-test.png');
       expect(body.author.username).toBe('status_author');
-      expect(Object.keys(body.author).sort()).toEqual(['avatarId', 'bio', 'createdAt', 'id', 'username']);
+      expect(Object.keys(body.author).sort()).toEqual(['avatar', 'avatarId', 'bio', 'createdAt', 'id', 'username']);
     });
 
     it('makes the published post visible to everyone', async () => {

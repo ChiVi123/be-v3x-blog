@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import type { ImageRepository } from '~application/repositories/image.repository';
 import type { UserOutput, UserRepository } from '~application/repositories/user.repository';
+import type { ImageEntity } from '~domain/entities/image.entity';
 import { Role, UserStatus } from '~domain/entities/user.entity';
 import {
   ConflictException,
@@ -20,7 +21,7 @@ describe('UserFacade', () => {
     update: ReturnType<typeof mock>;
     isExistByUsername: ReturnType<typeof mock>;
   };
-  let mockImageRepository: { findById: ReturnType<typeof mock> };
+  let mockImageRepository: { findById: ReturnType<typeof mock>; findByIds: ReturnType<typeof mock> };
 
   const userId = 'user-1' as UserId;
   const imageId = 'image-1' as ImageId;
@@ -36,7 +37,19 @@ describe('UserFacade', () => {
     createdAt,
     updatedAt: new Date('2026-02-01T00:00:00Z'),
   };
-  const publicAuthor = { id: userId, username: 'john_doe', bio: 'Writer', avatarId: null, createdAt };
+  const userWithAvatar: UserOutput = { ...user, avatarId: imageId };
+  const avatarImage: ImageEntity = {
+    id: imageId,
+    url: 'https://res.cloudinary.com/demo/image/upload/tap-blog/avatar.png',
+    alt: 'Avatar',
+    remoteKey: 'tap-blog/avatar',
+    metadata: { width: 200, height: 200, format: 'png', size: 1000 },
+    createdAt,
+    updatedAt: null,
+  };
+  const publicAvatar = { id: imageId, url: avatarImage.url, alt: 'Avatar', metadata: avatarImage.metadata };
+  const publicAuthor = { id: userId, username: 'john_doe', bio: 'Writer', avatarId: null, avatar: null, createdAt };
+  const PUBLIC_AUTHOR_KEYS = ['avatar', 'avatarId', 'bio', 'createdAt', 'id', 'username'];
 
   beforeEach(() => {
     mockUserRepository = {
@@ -46,7 +59,10 @@ describe('UserFacade', () => {
       update: mock(async () => undefined),
       isExistByUsername: mock(async () => false),
     };
-    mockImageRepository = { findById: mock(async () => ({ id: imageId })) };
+    mockImageRepository = {
+      findById: mock(async () => avatarImage),
+      findByIds: mock(async () => [avatarImage]),
+    };
 
     facade = new UserFacade(
       mockUserRepository as unknown as UserRepository,
@@ -55,12 +71,35 @@ describe('UserFacade', () => {
   });
 
   describe('getAuthor', () => {
-    it('returns only the public fields', async () => {
+    it('returns only the public fields, with avatar null when the user has no avatar', async () => {
       const result = await facade.getAuthor(userId);
 
       expect(mockUserRepository.findById).toHaveBeenCalledWith(userId);
       expect(result).toEqual(publicAuthor);
-      expect(Object.keys(result).sort()).toEqual(['avatarId', 'bio', 'createdAt', 'id', 'username']);
+      expect(Object.keys(result).sort()).toEqual(PUBLIC_AUTHOR_KEYS);
+      expect(mockImageRepository.findById).not.toHaveBeenCalled();
+    });
+
+    it('returns the avatar image without remoteKey', async () => {
+      mockUserRepository.findById = mock(async () => userWithAvatar);
+
+      const result = await facade.getAuthor(userId);
+
+      expect(mockImageRepository.findById).toHaveBeenCalledWith(imageId);
+      expect(result.avatarId).toBe(imageId);
+      expect(result.avatar).toEqual(publicAvatar);
+      expect(Object.keys(result.avatar ?? {}).sort()).toEqual(['alt', 'id', 'metadata', 'url']);
+      expect(JSON.stringify(result)).not.toContain('remoteKey');
+    });
+
+    it('returns avatar null when the avatar image row no longer exists', async () => {
+      mockUserRepository.findById = mock(async () => userWithAvatar);
+      mockImageRepository.findById = mock(async () => null);
+
+      const result = await facade.getAuthor(userId);
+
+      expect(result.avatarId).toBe(imageId);
+      expect(result.avatar).toBeNull();
     });
 
     it('strips sensitive fields even if the repository returns them by mistake', async () => {
@@ -87,6 +126,31 @@ describe('UserFacade', () => {
       expect(mockUserRepository.search).toHaveBeenCalledWith({ page: 1, limit: 10 });
       expect(mockUserRepository.count).toHaveBeenCalledWith({ page: 1, limit: 10 });
       expect(result).toEqual({ data: [publicAuthor], total: 1 });
+      expect(mockImageRepository.findByIds).not.toHaveBeenCalled();
+    });
+
+    it('loads the avatars of all users with a single query', async () => {
+      const otherUser: UserOutput = { ...userWithAvatar, id: 'user-2' as UserId, username: 'jane_doe' };
+      mockUserRepository.search = mock(async () => [userWithAvatar, otherUser, user]);
+      mockUserRepository.count = mock(async () => 3);
+
+      const result = await facade.search({ page: 1, limit: 10 });
+
+      expect(mockImageRepository.findByIds).toHaveBeenCalledTimes(1);
+      expect(mockImageRepository.findByIds).toHaveBeenCalledWith([imageId]);
+      expect(mockImageRepository.findById).not.toHaveBeenCalled();
+      expect(result.data.map((author) => author.avatar)).toEqual([publicAvatar, publicAvatar, null]);
+      expect(JSON.stringify(result)).not.toContain('remoteKey');
+    });
+
+    it('returns avatar null for a user whose image row is missing', async () => {
+      mockUserRepository.search = mock(async () => [userWithAvatar]);
+      mockImageRepository.findByIds = mock(async () => []);
+
+      const result = await facade.search({ page: 1, limit: 10 });
+
+      expect(result.data[0].avatarId).toBe(imageId);
+      expect(result.data[0].avatar).toBeNull();
     });
   });
 
@@ -96,7 +160,7 @@ describe('UserFacade', () => {
 
       expect(mockUserRepository.isExistByUsername).toHaveBeenCalledWith('new_name');
       expect(mockUserRepository.update).toHaveBeenCalledWith(userId, { username: 'new_name', bio: 'New bio' });
-      expect(Object.keys(result).sort()).toEqual(['avatarId', 'bio', 'createdAt', 'id', 'username']);
+      expect(Object.keys(result).sort()).toEqual(PUBLIC_AUTHOR_KEYS);
     });
 
     it('can clear the bio with null', async () => {
@@ -134,11 +198,17 @@ describe('UserFacade', () => {
       expect(mockUserRepository.update).not.toHaveBeenCalled();
     });
 
-    it('sets the avatar after checking that the image exists', async () => {
-      await facade.updateProfile({ id: userId, avatarId: imageId });
+    it('sets the avatar after checking that the image exists and returns it', async () => {
+      // Lần đọc đầu: user chưa có avatar. Lần đọc sau khi update: user đã có avatar.
+      mockUserRepository.findById = mock(async () => user);
+      mockUserRepository.findById.mockResolvedValueOnce(user).mockResolvedValueOnce(userWithAvatar);
+
+      const result = await facade.updateProfile({ id: userId, avatarId: imageId });
 
       expect(mockImageRepository.findById).toHaveBeenCalledWith(imageId);
       expect(mockUserRepository.update).toHaveBeenCalledWith(userId, { avatarId: imageId });
+      expect(result.avatarId).toBe(imageId);
+      expect(result.avatar).toEqual(publicAvatar);
     });
 
     it('throws EntityNotFoundException when the avatar image does not exist', async () => {
@@ -149,21 +219,26 @@ describe('UserFacade', () => {
     });
 
     it('removes the avatar with null without looking up an image', async () => {
-      mockUserRepository.findById = mock(async () => ({ ...user, avatarId: imageId }));
+      mockUserRepository.findById = mock(async () => user);
+      mockUserRepository.findById.mockResolvedValueOnce(userWithAvatar).mockResolvedValueOnce(user);
 
-      await facade.updateProfile({ id: userId, avatarId: null });
+      const result = await facade.updateProfile({ id: userId, avatarId: null });
 
       expect(mockImageRepository.findById).not.toHaveBeenCalled();
       expect(mockUserRepository.update).toHaveBeenCalledWith(userId, { avatarId: null });
+      expect(result.avatarId).toBeNull();
+      expect(result.avatar).toBeNull();
     });
 
-    it('does nothing when the avatar is already the requested one', async () => {
-      mockUserRepository.findById = mock(async () => ({ ...user, avatarId: imageId }));
+    it('does not write when the avatar is already the requested one, but still returns it', async () => {
+      mockUserRepository.findById = mock(async () => userWithAvatar);
 
-      await facade.updateProfile({ id: userId, avatarId: imageId });
+      const result = await facade.updateProfile({ id: userId, avatarId: imageId });
 
-      expect(mockImageRepository.findById).not.toHaveBeenCalled();
       expect(mockUserRepository.update).not.toHaveBeenCalled();
+      // Chỉ tra ảnh 1 lần để dựng response, không tra thêm để kiểm tra tồn tại.
+      expect(mockImageRepository.findById).toHaveBeenCalledTimes(1);
+      expect(result.avatar).toEqual(publicAvatar);
     });
   });
 });

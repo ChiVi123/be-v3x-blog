@@ -19,4 +19,11 @@ export class DrizzleImageRepository implements ImageRepository {
     const image = await this.db.query.images.findFirst({ where: { id: { eq: id } } });
     return image ?? null;
   }
+
+  async findByIds(ids: ImageId[]): Promise<ImageEntity[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    return this.db.query.images.findMany({ where: { id: { in: ids } } });
+  }
 }

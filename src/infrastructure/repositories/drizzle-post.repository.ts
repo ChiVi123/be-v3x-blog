@@ -32,6 +32,7 @@ const QUERY_ENTITY = { searchText: false } as const;
 const QUERY_WITH = {
   author: {
     columns: { id: true, username: true, bio: true, avatarId: true, createdAt: true },
+    with: { avatar: { columns: { id: true, url: true, alt: true, metadata: true } } },
   },
   category: true,
   thumbnail: { columns: { id: true, url: true, alt: true, metadata: true } },

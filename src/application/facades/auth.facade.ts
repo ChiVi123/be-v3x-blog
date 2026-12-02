@@ -6,6 +6,7 @@ import type { ClientContext } from '~application/types/use-case.type';
 import { Role, UserStatus } from '~domain/entities/user.entity';
 import {
   ForbiddenException,
+  IncorrectPasswordException,
   InvalidCredentialsException,
   UnauthorizedException,
   UserAlreadyExistsException,
@@ -46,6 +47,12 @@ export type RefreshResult = {
   accessToken: string;
   refreshToken: string;
   refreshTokenExpiryDate: Date;
+};
+
+export type ChangePasswordParams = {
+  userId: UserId;
+  currentPassword: string;
+  newPassword: string;
 };
 
 export class AuthFacade {
@@ -161,6 +168,32 @@ export class AuthFacade {
 
   async logout(refreshToken: string): Promise<void> {
     await this.sessionRepository.deleteByRefreshToken(refreshToken);
+  }
+
+  // Đổi mật khẩu xong thì xóa HẾT session: mọi thiết bị (kể cả thiết bị đang đổi) phải đăng nhập lại.
+  async changePassword({ userId, currentPassword, newPassword }: ChangePasswordParams): Promise<void> {
+    const current = await this.userRepository.findById(userId);
+    if (!current) {
+      throw new UnauthorizedException('User not found');
+    }
+    if (current.status === UserStatus.BANNED) {
+      throw new ForbiddenException('Account is banned');
+    }
+
+    // findById không trả mật khẩu, nên đọc lại theo email để lấy hash.
+    const user = await this.userRepository.findByEmail(current.email, true);
+    if (!user) {
+      throw new UnauthorizedException('User not found');
+    }
+
+    const isCurrentValid = await this.authService.verifyPassword(currentPassword, user.password);
+    if (!isCurrentValid) {
+      throw new IncorrectPasswordException();
+    }
+
+    const hashedPassword = await this.authService.hashPassword(newPassword);
+    await this.userRepository.update(userId, { password: hashedPassword });
+    await this.sessionRepository.deleteByUserId(userId);
   }
 
   async getMe(userId: UserId) {

@@ -1,6 +1,7 @@
+import type { PublicImage } from '~application/repositories/image.repository';
 import type { PublicAuthor } from '~application/repositories/user.repository';
 import type { PaginationQuery } from '~application/types/pagination';
-import type { CategoryEntity, ImageEntity, PostEntity, PostStatus } from '~domain/entities';
+import type { CategoryEntity, PostEntity, PostStatus } from '~domain/entities';
 import type { CategoryId, PostId, UserId } from '~domain/types/branded';
 
 export interface PostRepository {
@@ -31,8 +32,6 @@ export type PostUpdateInput = Partial<
   Omit<PostEntity, 'id' | 'createdAt' | 'updatedAt' | 'authorId' | 'status' | 'publishedAt'>
 >;
 export type PostStatusInput = Pick<PostEntity, 'status' | 'publishedAt'>;
-// Chỉ các trường ảnh an toàn để công khai (không có remoteKey).
-export type PublicImage = Pick<ImageEntity, 'id' | 'url' | 'alt' | 'metadata'>;
 export type PostRow = Omit<PostEntity, 'authorId' | 'thumbnailId' | 'categoryId' | 'content'> & {
   author: PublicAuthor | null;
   category: CategoryEntity | null;
