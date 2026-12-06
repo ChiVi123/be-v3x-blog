@@ -1,1 +1,18 @@
+# Mọi file văn bản luôn dùng LF, bất kể hệ điều hành
 * text=auto eol=lf
+
+# File nhị phân: không đụng đến
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+
+# Script Windows bắt buộc CRLF (nếu có)
+*.bat text eol=crlf
+*.cmd text eol=crlf
