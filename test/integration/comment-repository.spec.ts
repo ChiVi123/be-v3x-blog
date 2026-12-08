@@ -80,7 +80,7 @@ describe('CommentRepository Integration Tests', () => {
   });
 
   describe('create and read', () => {
-    it('creates a comment with no likes and no updatedAt', async () => {
+    it('creates a comment with no likes and a filled updatedAt', async () => {
       const comment = await addComment(postOne, userA, 'Hello there');
 
       expect(comment.id).toBeDefined();
