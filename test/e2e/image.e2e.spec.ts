@@ -5,8 +5,8 @@ import type { INestApplication } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { ImageRepository } from '~application/repositories/image.repository';
 import type { UserRepository } from '~application/repositories/user.repository';
-import { Role } from '~domain/entities/user.entity';
-import type { ImageId } from '~domain/types/branded';
+import { Role, UserStatus } from '~domain/entities/user.entity';
+import type { ImageId, UserId } from '~domain/types/branded';
 import { AppConfigService } from '~infrastructure/config/env';
 import {
   IMAGE_REPOSITORY_TOKEN,
@@ -175,6 +175,23 @@ describe('ImageController (e2e)', () => {
 
       const saved = await imageRepository.findById(body.id as ImageId);
       expect(saved?.remoteKey).toBe('tap-blog/fake-image');
+    });
+  });
+
+  describe('banned account', () => {
+    it('blocks a banned user at once even though their access token is still valid', async () => {
+      const userRepository = moduleFixture.get<UserRepository>(USER_REPOSITORY_TOKEN);
+      const current = await userRepository.findByEmail(USER_EMAIL);
+      await userRepository.update(current?.id as UserId, { status: UserStatus.BANNED });
+
+      const response = await upload({
+        token: userToken,
+        file: { type: 'image/png', bytes: PNG_BYTES, name: 'cover.png' },
+        alt: 'Banned upload',
+      });
+
+      expect(response.status).toBe(403);
+      expect(fakeStorage.upload).toHaveBeenCalledTimes(1);
     });
   });
 });

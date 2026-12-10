@@ -268,5 +268,11 @@ describe('AuthFacade', () => {
 
       expect(facade.getMe('non-existent' as UserId)).rejects.toThrow(UnauthorizedException);
     });
+
+    it('throws ForbiddenException when the account is banned', async () => {
+      mockUserRepository.findById = mock(async () => ({ ...user, status: UserStatus.BANNED }));
+
+      await expect(facade.getMe('user-id' as UserId)).rejects.toThrow(ForbiddenException);
+    });
   });
 });

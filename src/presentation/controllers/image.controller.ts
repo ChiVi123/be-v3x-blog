@@ -17,7 +17,7 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { ImageFacade } from '~application/facades/image.facade';
 // biome-ignore lint/style/useImportType: DTO class is required for NestJS ValidationPipe metadata reflection
 import { UploadImageDto } from '~presentation/dtos/image.dto';
-import { JwtAuthGuard } from '~presentation/guards';
+import { ActiveUserGuard, JwtAuthGuard } from '~presentation/guards';
 
 const ONE_MINUTE_MS = 60_000;
 const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024;
@@ -40,7 +40,7 @@ export class ImageController {
 
   // Guard chạy trước interceptor nên request chưa đăng nhập sẽ bị chặn trước khi đọc file.
   @Post()
-  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @UseGuards(JwtAuthGuard, ActiveUserGuard, ThrottlerGuard)
   @Throttle({ default: { limit: 20, ttl: ONE_MINUTE_MS } })
   @UseInterceptors(FileInterceptor('file', IMAGE_UPLOAD_OPTIONS))
   @HttpCode(HttpStatus.CREATED)

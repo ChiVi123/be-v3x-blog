@@ -201,6 +201,9 @@ export class AuthFacade {
     if (!user) {
       throw new UnauthorizedException('User not found');
     }
+    if (user.status === UserStatus.BANNED) {
+      throw new ForbiddenException('Account is banned');
+    }
 
     return {
       id: user.id,
