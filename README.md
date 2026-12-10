@@ -1,98 +1,119 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# TẠP. Blog API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+REST API for **TẠP.**, a Vietnamese-language online magazine. Built with **NestJS 11**, **PostgreSQL** and **Drizzle ORM**, structured with **Clean Architecture**.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+- Frontend: [fe-v3x-blog](https://github.com/ChiVi123/fe-v3x-blog)
+- Docker setup (run the whole stack): [docker-v3x-blog](https://github.com/ChiVi123/docker-v3x-blog)
 
-## Description
+## Highlights
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+- **Clean Architecture** with four layers and dependencies pointing inward only. Use cases (facades) depend on repository and service *interfaces*, wired through DI tokens.
+- **Authentication and authorization**: short-lived JWT access token plus a rotating, httpOnly refresh-token cookie. Rotation is an atomic conditional update, so when two requests race on the same token only one wins.
+- **Immediate revocation**: roles and ban status are read from the database on sensitive routes, so a banned or demoted user loses access at once instead of when the token expires.
+- **Content workflow**: posts are drafts first and can only be published with a thumbnail. Drafts never leak through public endpoints.
+- **Accent-insensitive Vietnamese search** (searching `ha noi` finds `Hà Nội`) using a normalized `search_text` column.
+- **Security basics**: rate limiting, whitelist validation (unknown fields are rejected), strict CORS origin validation, and public responses limited to whitelisted fields (no emails, password hashes or storage keys).
+- **Three test levels**: unit, integration and end-to-end. Integration and e2e tests run against an in-memory PostgreSQL (PGlite), so no external database is needed.
 
-## Project setup
+## Architecture
 
-```bash
-$ npm install
+```
+src/
+├── domain/          entities, branded ID types, domain exceptions
+├── application/     facades (use cases), repository and service interfaces
+├── infrastructure/  Drizzle repositories, bcrypt/JWT/Cloudinary services, config
+└── presentation/    controllers, DTOs, guards, filters, Nest modules
 ```
 
-## Compile and run the project
+Domain errors are plain exceptions (`EntityNotFoundException`, `ConflictException`, ...). A single global filter maps them to HTTP status codes, so the inner layers know nothing about HTTP.
+
+## Tech stack
+
+NestJS 11 · TypeScript · PostgreSQL 16 · Drizzle ORM (1.0 RC) · Bun (runtime for dev and tests) · bcrypt · class-validator · Cloudinary · Biome · Docker
+
+## Features
+
+| Area | What it does |
+|---|---|
+| Auth | Register, login, refresh, logout, change password (revokes all sessions), banned-account handling |
+| Posts | Draft/publish workflow, slug generation, reading time, search, filter by author/category, pagination |
+| Comments | Create, delete (author, post owner or admin), like/unlike with `likedByMe` per viewer |
+| Categories | Public list with published-post counts; admin create/rename/delete (blocked while posts exist) |
+| Users | Public author profile, edit own profile (username, bio, avatar) |
+| Images | Validated upload (JPEG/PNG/WebP, max 5 MB) to Cloudinary |
+| Admin | Dashboard stats, user list with search/filter, promote/demote, ban/unban (protects the last active admin) |
+
+## API overview
+
+| Method | Path | Access |
+|---|---|---|
+| POST | `/auth/register`, `/auth/login`, `/auth/refresh` | Public (rate limited) |
+| GET | `/auth/me` | Authenticated |
+| PATCH | `/auth/password` | Authenticated |
+| POST | `/auth/logout` | Authenticated |
+| GET | `/posts`, `/posts/all`, `/posts/detail/:slug`, `/posts/:id` | Public (published only) |
+| GET | `/posts/me`, `/posts/me/:id` | Author or admin (includes drafts) |
+| POST/PATCH/DELETE | `/posts`, `/posts/:id`, `/posts/:id/status` | Author or admin |
+| GET/POST/DELETE | `/comments`, `/comments/:id`, `/comments/:id/like` | Public read, authenticated write |
+| GET | `/categories` | Public |
+| POST/PATCH/DELETE | `/categories`, `/categories/:id` | Admin |
+| GET | `/users/search`, `/users/:id` | Public |
+| PATCH | `/users/me` | Authenticated |
+| POST | `/images` | Authenticated (active users only) |
+| GET/PATCH | `/admin/users`, `/admin/posts`, `/admin/stats` | Admin |
+| GET | `/health` | Public |
+
+## Getting started
+
+Requirements: [Bun](https://bun.sh) and a PostgreSQL 16 database.
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+bun install
+cp .env.example .env     # or create .env with the variables below
+bun run start:dev        # http://localhost:8080
 ```
 
-## Run tests
+Migrations are applied automatically on startup (`AUTO_MIGRATE=true`). Public registration only creates regular users; use the seed script to create an admin (credentials come from environment variables, never from the repository):
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+bun run db:seed
 ```
 
-## Deployment
+### Environment variables
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+| Variable | Required | Default | Notes |
+|---|---|---|---|
+| `DB_URL` | yes | | PostgreSQL connection URL |
+| `JWT_SECRET` | yes | | Secret for signing access tokens |
+| `PORT` | no | `8080` | |
+| `ACCESS_TOKEN_EXPIRY` | no | `15m` | `ms` format |
+| `REFRESH_TOKEN_EXPIRY` | no | `7d` | `ms` format |
+| `NODE_ENV` | no | `development` | `production` makes cookies `Secure` |
+| `CORS_ORIGINS` | no | disabled | Comma-separated bare origins, no wildcard |
+| `AUTO_MIGRATE` | no | `true` | |
+| `MIGRATIONS_FOLDER` | no | `drizzle` | |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | for uploads | | Upload fails with a clear error if missing |
+| `CLOUDINARY_FOLDER` | no | `tap-blog` | |
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Scripts
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+| Script | Purpose |
+|---|---|
+| `bun run start:dev` | Dev server with watch mode |
+| `bun run build` | Production build |
+| `bun run test:unit` | Unit tests (facades, guards, DTOs, filters) |
+| `bun run test:integration` | Repository tests on in-memory PostgreSQL |
+| `bun run test:e2e` | Full HTTP tests on in-memory PostgreSQL |
+| `bun run db:generate` / `db:migrate` | Drizzle migrations |
+| `bun run db:backfill-search` | Fill `search_text` for posts created before search existed |
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+## Known limitations
 
-## Resources
+- The access token is validated by signature only on routes without a database check; sensitive routes read the database (see `AdminGuard`, `ActiveUserGuard`).
+- Uploaded images are not linked to their uploader, so avatar ownership is not verified yet.
+- Error messages from the API are in English; the frontend translates them.
 
-Check out a few resources that may come in handy when working with NestJS:
+## Related repositories
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- Frontend: [fe-v3x-blog](https://github.com/ChiVi123/fe-v3x-blog)
+- Docker Compose: [docker-v3x-blog](https://github.com/ChiVi123/docker-v3x-blog)
