@@ -165,6 +165,20 @@ describe('Post status (e2e)', () => {
 
       expect(response.status).toBe(400);
     });
+
+    it('returns 400 when the title has no letters or digits', async () => {
+      const response = await call('POST', '/posts', {
+        token: authorToken,
+        body: {
+          title: '!!!!!',
+          content: 'This content is definitely longer than twenty characters.',
+          categoryId,
+        },
+      });
+
+      expect(response.status).toBe(400);
+      expect((await response.json()).code).toBe('EMPTY_SLUG');
+    });
   });
 
   describe('draft visibility', () => {

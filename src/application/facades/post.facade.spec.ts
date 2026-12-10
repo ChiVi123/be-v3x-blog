@@ -4,6 +4,7 @@ import type { UserOutput, UserRepository } from '~application/repositories/user.
 import type { TransformService } from '~application/services/transform.service';
 import { type PostEntity, PostStatus, Role, UserStatus } from '~domain/entities';
 import {
+  EmptySlugException,
   EntityNotFoundException,
   ForbiddenException,
   PostNotPublishableException,
@@ -160,6 +161,21 @@ describe('PostFacade', () => {
       });
       expect(result.slug).toBe('new-post');
       expect(result.status).toBe(PostStatus.DRAFT);
+    });
+
+    it('should throw EmptySlugException and write nothing when the title has no letters or digits', async () => {
+      mockTransformService.slugify = mock(() => '');
+
+      await expect(
+        facade.createPost({
+          title: '!!!!!',
+          content: 'Valid content text here...',
+          authorId: 'user-1' as UserId,
+          categoryId: 'Tech' as CategoryId,
+          thumbnailId: null,
+        }),
+      ).rejects.toThrow(EmptySlugException);
+      expect(mockPostRepository.create).not.toHaveBeenCalled();
     });
   });
 
@@ -347,6 +363,16 @@ describe('PostFacade', () => {
       });
       expect(result.title).toBe('New Updated Title');
       expect(result.slug).toBe('new-updated-title');
+    });
+
+    it('should throw EmptySlugException and write nothing when a draft title has no letters or digits', async () => {
+      mockPostRepository.findById = mock(async () => draftPost);
+      mockTransformService.slugify = mock(() => '');
+
+      await expect(
+        facade.updatePost({ id: 'post-1' as PostId, authorId: 'user-1' as UserId, title: '!!!!!' }),
+      ).rejects.toThrow(EmptySlugException);
+      expect(mockPostRepository.update).not.toHaveBeenCalled();
     });
 
     it('should keep the slug when the title changes on a published post', async () => {

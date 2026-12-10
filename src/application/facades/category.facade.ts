@@ -1,7 +1,7 @@
 import type { CategoryRepository } from '~application/repositories/category.repository';
 import type { PostRepository } from '~application/repositories/post.repository';
 import type { TransformService } from '~application/services/transform.service';
-import { ConflictException, EntityNotFoundException } from '~domain/exceptions';
+import { ConflictException, EmptySlugException, EntityNotFoundException } from '~domain/exceptions';
 import type { CategoryId } from '~domain/types/branded';
 
 export type CreateCategoryParams = { name: string };
@@ -25,7 +25,7 @@ export class CategoryFacade {
   // --- Commands (admin) ---
 
   async createCategory({ name }: CreateCategoryParams) {
-    const slug = this.transformService.slugify(name);
+    const slug = this.generateSlug(name);
     await this.assertSlugAvailable(slug);
 
     return this.categoryRepository.create({ name, slug });
@@ -37,7 +37,7 @@ export class CategoryFacade {
       throw new EntityNotFoundException('Category', id);
     }
 
-    const slug = this.transformService.slugify(name);
+    const slug = this.generateSlug(name);
     await this.assertSlugAvailable(slug, id);
 
     return this.categoryRepository.update(id, { name, slug });
@@ -56,6 +56,14 @@ export class CategoryFacade {
     }
 
     await this.categoryRepository.delete(id);
+  }
+
+  private generateSlug(name: string): string {
+    const slug = this.transformService.slugify(name);
+    if (!slug) {
+      throw new EmptySlugException('Category name must contain letters or numbers');
+    }
+    return slug;
   }
 
   private async assertSlugAvailable(slug: string, exceptId?: CategoryId): Promise<void> {

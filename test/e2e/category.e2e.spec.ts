@@ -133,6 +133,13 @@ describe('CategoryController (e2e)', () => {
       expect(response.status).toBe(400);
     });
 
+    it('returns 400 when the name has no letters or digits', async () => {
+      const response = await call('POST', '/categories', { token: adminToken, body: { name: '!!' } });
+
+      expect(response.status).toBe(400);
+      expect((await response.json()).code).toBe('EMPTY_SLUG');
+    });
+
     it('creates a category for an admin and generates the slug', async () => {
       const response = await call('POST', '/categories', { token: adminToken, body: { name: 'Life Style' } });
 

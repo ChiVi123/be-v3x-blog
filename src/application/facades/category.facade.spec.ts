@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, mock } from 'bun:test';
 import type { CategoryDetail, CategoryRepository } from '~application/repositories/category.repository';
 import type { PostRepository } from '~application/repositories/post.repository';
 import type { TransformService } from '~application/services/transform.service';
-import { ConflictException, EntityNotFoundException } from '~domain/exceptions';
+import { ConflictException, EmptySlugException, EntityNotFoundException } from '~domain/exceptions';
 import type { CategoryId } from '~domain/types/branded';
 import { CategoryFacade } from './category.facade';
 
@@ -74,6 +74,13 @@ describe('CategoryFacade', () => {
       await expect(facade.createCategory({ name: 'Tech' })).rejects.toThrow(ConflictException);
       expect(mockCategoryRepository.create).not.toHaveBeenCalled();
     });
+
+    it('throws EmptySlugException when the name has no letters or digits', async () => {
+      mockTransformService.slugify = mock(() => '');
+
+      await expect(facade.createCategory({ name: '!!' })).rejects.toThrow(EmptySlugException);
+      expect(mockCategoryRepository.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('updateCategory', () => {
@@ -109,6 +116,13 @@ describe('CategoryFacade', () => {
       await facade.updateCategory({ id: categoryId, name: 'TECH' });
 
       expect(mockCategoryRepository.update).toHaveBeenCalledWith(categoryId, { name: 'TECH', slug: 'tech' });
+    });
+
+    it('throws EmptySlugException when the new name has no letters or digits', async () => {
+      mockTransformService.slugify = mock(() => '');
+
+      await expect(facade.updateCategory({ id: categoryId, name: '!!' })).rejects.toThrow(EmptySlugException);
+      expect(mockCategoryRepository.update).not.toHaveBeenCalled();
     });
   });
 

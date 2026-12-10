@@ -9,6 +9,7 @@ import type { UserRepository } from '~application/repositories/user.repository';
 import type { TransformService } from '~application/services/transform.service';
 import { type PostEntity, PostStatus, Role, UserStatus } from '~domain/entities';
 import {
+  EmptySlugException,
   EntityNotFoundException,
   ForbiddenException,
   PostNotPublishableException,
@@ -127,7 +128,7 @@ export class PostFacade {
   async createPost(params: CreatePostParams): Promise<PostEntity> {
     await this.requireActiveRequester(params.authorId);
 
-    const slug = this.transformService.slugify(params.title);
+    const slug = this.generateSlug(params.title);
     return this.postRepository.create({ ...params, slug, status: PostStatus.DRAFT, publishedAt: null });
   }
 
@@ -146,7 +147,7 @@ export class PostFacade {
 
     const updatePayload: PostUpdateInput = { ...updateData };
     if (updateData.title && existingPost.status === PostStatus.DRAFT) {
-      updatePayload.slug = this.transformService.slugify(updateData.title);
+      updatePayload.slug = this.generateSlug(updateData.title);
     }
 
     return this.postRepository.update(id, updatePayload);
@@ -205,5 +206,14 @@ export class PostFacade {
       throw new ForbiddenException('Account is banned');
     }
     return user.role;
+  }
+
+  // Slug rỗng (tiêu đề toàn ký tự đặc biệt) sẽ đụng unique ở bài kế tiếp, nên chặn ngay từ đầu.
+  private generateSlug(title: string): string {
+    const slug = this.transformService.slugify(title);
+    if (!slug) {
+      throw new EmptySlugException('Title must contain letters or numbers');
+    }
+    return slug;
   }
 }
