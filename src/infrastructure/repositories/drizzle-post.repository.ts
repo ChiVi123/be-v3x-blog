@@ -11,12 +11,12 @@ import type {
   PostUpdateInput,
 } from '~application/repositories/post.repository';
 import type { PostEntity } from '~domain/entities/post.entity';
-import { ConflictException } from '~domain/exceptions';
 import type { PostId, UserId } from '~domain/types/branded';
 import { DRIZZLE_DB_TOKEN } from '~infrastructure/config/provider-tokens';
 import { posts } from '~infrastructure/database/drizzle/schema';
 import { buildPostSearchText, normalizeSearchText } from '~infrastructure/database/drizzle/search-text';
 import type { DrizzleDB } from '~infrastructure/database/drizzle/types';
+import { rethrowWriteError } from '~infrastructure/repositories/unique-violation';
 
 const WORDS_PER_MINUTE = 200;
 // search_text chứa cả nội dung bài, tuyệt đối không để lọt ra API.
@@ -54,31 +54,11 @@ const POST_COLUMNS = {
 };
 
 const LIKE_SPECIAL_CHARS = /[\\%_]/g;
+const POST_TITLE_CONFLICT = 'A post with this title already exists';
 
 function calcReadingTime(content: string): number {
   const words = content.trim().split(/\s+/).filter(Boolean).length;
   return Math.max(1, Math.ceil(words / WORDS_PER_MINUTE));
-}
-
-const UNIQUE_VIOLATION = '23505';
-
-function isUniqueViolation(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < 3 && typeof current === 'object' && current !== null; depth += 1) {
-    if ((current as { code?: unknown }).code === UNIQUE_VIOLATION) {
-      return true;
-    }
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
-// Trùng slug thì báo ConflictException (409); lỗi khác giữ nguyên.
-function rethrowWriteError(error: unknown): never {
-  if (isUniqueViolation(error)) {
-    throw new ConflictException('A post with this title already exists');
-  }
-  throw error;
 }
 
 // Từ khóa được chuẩn hóa giống search_text; ký tự đặc biệt của LIKE được escape để coi là chữ thường.
@@ -122,7 +102,7 @@ export class DrizzlePostRepository implements PostRepository {
         .returning(POST_COLUMNS);
       return result;
     } catch (error) {
-      rethrowWriteError(error);
+      rethrowWriteError(error, POST_TITLE_CONFLICT);
     }
   }
 
@@ -141,7 +121,7 @@ export class DrizzlePostRepository implements PostRepository {
         .returning(POST_COLUMNS);
       return result;
     } catch (error) {
-      rethrowWriteError(error);
+      rethrowWriteError(error, POST_TITLE_CONFLICT);
     }
   }
 

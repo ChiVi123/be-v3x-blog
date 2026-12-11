@@ -190,6 +190,20 @@ describe('AuthController (e2e)', () => {
       expect(privilegedResponse.status).toBe(400);
       expect(publicResponse.status).toBe(201);
     });
+
+    it('returns 409 when the username is already taken by another email', async () => {
+      const response = await fetch(`${serverUrl}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'another_public@example.com',
+          password: 'password123',
+          username: 'public_user',
+        }),
+      });
+
+      expect(response.status).toBe(409);
+    });
   });
 
   describe('POST /auth/refresh and POST /auth/logout', () => {

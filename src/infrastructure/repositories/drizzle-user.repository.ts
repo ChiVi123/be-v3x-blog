@@ -15,6 +15,7 @@ import type { UserId } from '~domain/types/branded';
 import { DRIZZLE_DB_TOKEN } from '~infrastructure/config/provider-tokens';
 import { posts, users } from '~infrastructure/database/drizzle/schema';
 import type { DrizzleDB } from '~infrastructure/database/drizzle/types';
+import { rethrowWriteError } from '~infrastructure/repositories/unique-violation';
 
 const RETURNING = {
   id: users.id,
@@ -29,6 +30,8 @@ const RETURNING = {
 };
 
 const LIKE_SPECIAL_CHARS = /[\\%_]/g;
+const USER_CREATE_CONFLICT = 'Username or email already exists';
+const USER_UPDATE_CONFLICT = 'Username already taken';
 
 function buildAdminFilter({ query, role, status }: Pick<AdminUserQuery, 'query' | 'role' | 'status'>) {
   const keyword = query?.trim();
@@ -46,12 +49,20 @@ export class DrizzleUserRepository implements UserRepository {
   constructor(@Inject(DRIZZLE_DB_TOKEN) private readonly db: DrizzleDB) {}
 
   async create(user: UserCreateInput): Promise<UserOutput> {
-    const [result] = await this.db.insert(users).values(user).returning(RETURNING);
-    return { ...result };
+    try {
+      const [result] = await this.db.insert(users).values(user).returning(RETURNING);
+      return { ...result };
+    } catch (error) {
+      rethrowWriteError(error, USER_CREATE_CONFLICT);
+    }
   }
 
   async update(id: UserId, user: UserUpdateInput): Promise<void> {
-    await this.db.update(users).set(user).where(eq(users.id, id));
+    try {
+      await this.db.update(users).set(user).where(eq(users.id, id));
+    } catch (error) {
+      rethrowWriteError(error, USER_UPDATE_CONFLICT);
+    }
   }
 
   async delete(id: UserId): Promise<void> {

@@ -6,6 +6,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { DB_CLEANUP_TOKEN, TestDatabaseModule } from 'test/utils/test-database.module';
 import type { UserRepository } from '~application/repositories/user.repository';
 import { Role, UserStatus } from '~domain/entities/user.entity';
+import { ConflictException } from '~domain/exceptions';
 import type { UserId } from '~domain/types/branded';
 import { USER_REPOSITORY_TOKEN } from '~infrastructure/config/provider-tokens';
 import { DatabaseModule } from '~infrastructure/database/database.module';
@@ -69,7 +70,7 @@ describe('UserRepository Integration Tests', () => {
           avatarId: null,
           bio: '',
         }),
-      ).rejects.toThrow();
+      ).rejects.toThrow(ConflictException);
     });
 
     it('should fail when creating a user with duplicate username', async () => {
@@ -82,7 +83,7 @@ describe('UserRepository Integration Tests', () => {
           avatarId: null,
           bio: '',
         }),
-      ).rejects.toThrow();
+      ).rejects.toThrow(ConflictException);
     });
   });
 
@@ -149,6 +150,19 @@ describe('UserRepository Integration Tests', () => {
       expect(updatedUser?.username).toBe('test-1-updated');
       expect(updatedUser?.role).toBe(Role.ADMIN);
       expect(updatedUser?.email).toBe('test-1@gmail.com');
+    });
+
+    it('should throw ConflictException when updating to a username already taken', async () => {
+      const other = await userRepository.create({
+        username: 'test-dup',
+        email: 'test-dup@gmail.com',
+        password: 'password',
+        role: Role.USER,
+        avatarId: null,
+        bio: '',
+      });
+
+      await expect(userRepository.update(other.id, { username: 'test-1-updated' })).rejects.toThrow(ConflictException);
     });
   });
 
